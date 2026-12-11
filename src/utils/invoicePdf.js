@@ -23,6 +23,13 @@ export function downloadOrderInvoicePdf(order) {
   });
 
   const pageWidth = doc.internal.pageSize.getWidth();
+  const subtotal = Number(order.subtotalInr ?? order.subtotal ?? 0);
+  const gst = Number(order.gstInr ?? order.gst ?? 0);
+  const grandTotal = Number(order.grandTotalInr ?? order.grandTotal ?? 0);
+  const paymentStatus = order.paymentStatus || 'PENDING';
+  const transactionRef = order.transactionRef || order.transactionId || 'N/A';
+  const receiptNumber = order.receiptNumber || `ORD-${order.id}`;
+  const issuedDate = order.issuedAt || order.createdAt || new Date().toISOString();
 
   // Header Banner (Forest Green)
   doc.setFillColor(26, 67, 49);
@@ -48,7 +55,7 @@ export function downloadOrderInvoicePdf(order) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.text(
-    `Date: ${new Date(order.createdAt).toLocaleString('en-IN', {
+    `Date: ${new Date(issuedDate).toLocaleString('en-IN', {
       dateStyle: 'medium',
       timeStyle: 'short',
     })}`,
@@ -56,12 +63,12 @@ export function downloadOrderInvoicePdf(order) {
     24,
     { align: 'right' }
   );
-  doc.text(`Order ID: ${order.id}`, pageWidth - 14, 30, { align: 'right' });
+  doc.text(`Receipt No: ${receiptNumber}`, pageWidth - 14, 30, { align: 'right' });
 
   // Token & Table Highlight Box
   doc.setFillColor(243, 232, 216);
   doc.setDrawColor(200, 150, 62);
-  doc.roundedRect(14, 49, pageWidth - 28, 24, 3, 3, 'FD');
+  doc.roundedRect(14, 49, pageWidth - 28, 25, 3, 3, 'FD');
 
   doc.setTextColor(43, 29, 20);
   doc.setFont('helvetica', 'bold');
@@ -83,25 +90,34 @@ export function downloadOrderInvoicePdf(order) {
   doc.text('PAYMENT DETAILS', pageWidth - 20, 57, { align: 'right' });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.text(`${order.paymentMethod} (${order.paymentStatus})`, pageWidth - 20, 63, {
-    align: 'right',
-  });
-  doc.text(`Txn: ${order.transactionId}`, pageWidth - 20, 68.5, {
+  doc.text(
+    `${order.paymentMethod} (${paymentStatus === 'PAID' ? 'PAID' : 'PENDING STAFF CONFIRMATION'})`,
+    pageWidth - 20,
+    63,
+    { align: 'right' }
+  );
+  doc.text(`Ref: ${transactionRef}`, pageWidth - 20, 68.5, {
     align: 'right',
   });
 
   // Itemized Table
-  const tableRows = order.items.map((item, idx) => [
-    String(idx + 1),
-    `${item.name}\n[${item.dietary}]`,
-    item.variant,
-    String(item.quantity),
-    formatPdfCurrency(item.unitPrice),
-    formatPdfCurrency(item.unitPrice * item.quantity),
-  ]);
+  const tableRows = (order.items || []).map((item, idx) => {
+    const itemName = item.itemName || item.name;
+    const dietary = item.dietaryType || item.dietary || 'Veg';
+    const unitPrice = Number(item.unitPriceInr ?? item.unitPrice ?? 0);
+    const lineTotal = Number(item.lineTotalInr ?? unitPrice * item.quantity);
+    return [
+      String(idx + 1),
+      `${itemName}\n[${dietary}]`,
+      item.variant,
+      String(item.quantity),
+      formatPdfCurrency(unitPrice),
+      formatPdfCurrency(lineTotal),
+    ];
+  });
 
   autoTable(doc, {
-    startY: 80,
+    startY: 81,
     head: [['#', 'Item Description', 'Portion / Size', 'Qty', 'Unit Price', 'Amount']],
     body: tableRows,
     theme: 'grid',
@@ -141,13 +157,13 @@ export function downloadOrderInvoicePdf(order) {
   doc.setFontSize(9.5);
   doc.setTextColor(70, 50, 40);
   doc.text('Subtotal:', summaryX + 5, finalY + 8);
-  doc.text(formatPdfCurrency(order.subtotal), pageWidth - 19, finalY + 8, { align: 'right' });
+  doc.text(formatPdfCurrency(subtotal), pageWidth - 19, finalY + 8, { align: 'right' });
 
   doc.text('CGST (2.5%):', summaryX + 5, finalY + 14.5);
-  doc.text(formatPdfCurrency(order.gst / 2), pageWidth - 19, finalY + 14.5, { align: 'right' });
+  doc.text(formatPdfCurrency(gst / 2), pageWidth - 19, finalY + 14.5, { align: 'right' });
 
   doc.text('SGST (2.5%):', summaryX + 5, finalY + 21);
-  doc.text(formatPdfCurrency(order.gst / 2), pageWidth - 19, finalY + 21, { align: 'right' });
+  doc.text(formatPdfCurrency(gst / 2), pageWidth - 19, finalY + 21, { align: 'right' });
 
   doc.setDrawColor(200, 150, 62);
   doc.line(summaryX + 4, finalY + 24.5, pageWidth - 18, finalY + 24.5);
@@ -156,7 +172,7 @@ export function downloadOrderInvoicePdf(order) {
   doc.setFontSize(11);
   doc.setTextColor(26, 67, 49);
   doc.text('Grand Total:', summaryX + 5, finalY + 30.5);
-  doc.text(formatPdfCurrency(order.grandTotal), pageWidth - 19, finalY + 30.5, {
+  doc.text(formatPdfCurrency(grandTotal), pageWidth - 19, finalY + 30.5, {
     align: 'right',
   });
 

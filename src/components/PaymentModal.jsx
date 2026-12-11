@@ -14,15 +14,15 @@ import { useOrders } from '../context/OrderContext';
 import { formatCurrency } from '../utils/invoicePdf';
 
 const PAYMENT_TABS = [
-  { id: 'upi', label: 'UPI / QR', icon: Smartphone },
-  { id: 'card', label: 'Card', icon: CreditCard },
-  { id: 'cash', label: 'Pay at Counter', icon: Banknote },
+  { id: 'upi', label: 'UPI / QR', icon: Smartphone, code: 'UPI' },
+  { id: 'card', label: 'Card', icon: CreditCard, code: 'CARD' },
+  { id: 'cash', label: 'Pay at Counter', icon: Banknote, code: 'CASH' },
 ];
 
 export default function PaymentModal({ isOpen, onClose, onOrderComplete }) {
   const { cartTotals, tableNumber, placeOrder } = useOrders();
   const [activeTab, setActiveTab] = useState('upi');
-  const [upiMode, setUpiMode] = useState('id'); // 'id' | 'qr'
+  const [upiMode, setUpiMode] = useState('id');
   const [upiId, setUpiId] = useState('monica@okhdfcbank');
   const [selectedUpiApp, setSelectedUpiApp] = useState('GPay');
 
@@ -58,21 +58,17 @@ export default function PaymentModal({ isOpen, onClose, onOrderComplete }) {
     setError('');
   };
 
-  const validateAndPay = (e) => {
+  const validateAndPay = async (e) => {
     e.preventDefault();
     setError('');
 
-    let methodLabel = '';
+    let paymentMethodCode = 'UPI';
     if (activeTab === 'upi') {
-      if (upiMode === 'id') {
-        if (!upiId.trim() || !upiId.includes('@')) {
-          setError('Please enter a valid UPI ID (e.g., name@okicici).');
-          return;
-        }
-        methodLabel = `UPI (${selectedUpiApp} • ${upiId.trim()})`;
-      } else {
-        methodLabel = 'UPI Scan & Pay';
+      if (upiMode === 'id' && (!upiId.trim() || !upiId.includes('@'))) {
+        setError('Please enter a valid UPI ID (e.g., name@okicici).');
+        return;
       }
+      paymentMethodCode = 'UPI';
     } else if (activeTab === 'card') {
       const rawDigits = cardNumber.replace(/\s/g, '');
       if (rawDigits.length !== 16) {
@@ -91,19 +87,19 @@ export default function PaymentModal({ isOpen, onClose, onOrderComplete }) {
         setError('Please enter the cardholder name.');
         return;
       }
-      methodLabel = `Card (•••• ${rawDigits.slice(-4)})`;
+      paymentMethodCode = 'CARD';
     } else {
-      methodLabel = 'Pay at Counter / Cash';
+      paymentMethodCode = 'CASH';
     }
 
     setPhase('processing');
 
-    setTimeout(() => {
-      const txnId = `CPTXN${Math.floor(100000 + Math.random() * 900000)}`;
-      const order = placeOrder({
-        paymentMethod: methodLabel,
-        transactionId: txnId,
-      });
+    try {
+      const [order] = await Promise.all([
+        placeOrder({ paymentMethod: paymentMethodCode }),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+
       setCompletedOrder(order);
       setPhase('success');
 
@@ -111,7 +107,12 @@ export default function PaymentModal({ isOpen, onClose, onOrderComplete }) {
         setPhase('form');
         onOrderComplete(order);
       }, 950);
-    }, 1500);
+    } catch (err) {
+      setPhase('form');
+      setError(
+        err.message || 'Could not submit order to server. Please try again.'
+      );
+    }
   };
 
   const upiUri = `upi://pay?pa=centralperk@icici&pn=Central%20Perk&am=${cartTotals.grandTotal.toFixed(
@@ -169,11 +170,11 @@ export default function PaymentModal({ isOpen, onClose, onOrderComplete }) {
               <Loader2 className="w-9 h-9 text-[#D96B27] animate-spin" />
             </div>
             <h4 className="font-display text-xl font-bold text-[#2B1D14]">
-              Processing Payment...
+              Submitting Order...
             </h4>
             <p className="text-sm text-[#6E5340]">
-              Confirming {formatCurrency(cartTotals.grandTotal)} and generating
-              your Central Perk Token Number.
+              Saving your order for {formatCurrency(cartTotals.grandTotal)} and
+              generating your Central Perk Token Number.
             </p>
           </div>
         )}
@@ -184,14 +185,14 @@ export default function PaymentModal({ isOpen, onClose, onOrderComplete }) {
               <CheckCircle2 className="w-10 h-10" />
             </div>
             <h4 className="font-display text-2xl font-extrabold text-[#1A4331]">
-              Payment Successful!
+              Order Sent to Kitchen!
             </h4>
             <p className="text-sm text-[#5C4536]">
-              Token{' '}
+              Your Token is{' '}
               <strong className="text-[#D96B27]">
                 #{completedOrder.tokenNumber}
-              </strong>{' '}
-              sent to Kitchen &amp; Receptionist.
+              </strong>
+              . Staff will confirm payment shortly.
             </p>
           </div>
         )}
@@ -289,7 +290,7 @@ export default function PaymentModal({ isOpen, onClose, onOrderComplete }) {
                       <QRCodeSVG value={upiUri} size={136} />
                     </div>
                     <p className="text-xs text-[#6E5340] text-center">
-                      Scan with GPay, PhonePe, or Paytm to pay{' '}
+                      Scan with GPay, PhonePe, or Paytm for{' '}
                       <strong>{formatCurrency(cartTotals.grandTotal)}</strong>
                     </p>
                   </div>
@@ -387,10 +388,10 @@ export default function PaymentModal({ isOpen, onClose, onOrderComplete }) {
                 </h4>
                 <p className="text-xs text-[#6E5340] leading-relaxed">
                   Your order will immediately receive a{' '}
-                  <strong>Common Token Number</strong> and appear on the
-                  Kitchen &amp; Receptionist Dashboard. Settle{' '}
-                  <strong>{formatCurrency(cartTotals.grandTotal)}</strong> at the
-                  counter or when served at Table #{tableNumber}.
+                  <strong>Common Token Number</strong> and appear on our
+                  kitchen screen. Settle{' '}
+                  <strong>{formatCurrency(cartTotals.grandTotal)}</strong> with
+                  staff at the counter or Table #{tableNumber}.
                 </p>
               </div>
             )}
